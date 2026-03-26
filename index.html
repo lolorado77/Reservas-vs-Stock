@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cobertura de Reservas vs WMS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap');
+  :root {
+    --bg:#0f1117; --surface:#171b26; --surface2:#1e2335; --border:#2a3050;
+    --accent:#4f8ef7; --accent2:#7c5cfc;
+    --ok:#22c55e; --ok-bg:#0d2818;
+    --falt:#f97316; --falt-bg:#2a1500;
+    --zero:#facc15; --zero-bg:#211d00;
+    --text:#e2e8f0; --muted:#64748b;
+    --mono:'IBM Plex Mono',monospace; --sans:'IBM Plex Sans',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;}
+  body::before{content:'';position:fixed;inset:0;
+    background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);
+    background-size:40px 40px;opacity:.18;pointer-events:none;z-index:0;}
+  .wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:36px 24px 80px;}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);margin-bottom:10px;}
+  h1{font-size:clamp(26px,4vw,42px);font-weight:700;line-height:1.1;
+    background:linear-gradient(135deg,#fff 30%,var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+  .subtitle{color:var(--muted);margin-top:8px;font-size:14px;}
+  .upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:28px 0 20px;}
+  @media(max-width:600px){.upload-grid{grid-template-columns:1fr;}}
+  .drop-zone{border:2px dashed var(--border);border-radius:12px;padding:28px 20px;
+    text-align:center;cursor:pointer;transition:border-color .2s,background .2s;
+    background:var(--surface);position:relative;}
+  .drop-zone:hover,.drop-zone.drag{border-color:var(--accent);background:#151c30;}
+  .drop-zone.loaded{border-color:var(--ok);border-style:solid;}
+  .drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+  .dz-icon{font-size:26px;margin-bottom:8px;}
+  .dz-label{font-size:13px;font-weight:600;}
+  .dz-sub{font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:3px;}
+  .dz-file{font-size:11px;color:var(--ok);margin-top:6px;font-family:var(--mono);display:none;}
+  .drop-zone.loaded .dz-file{display:block;}
+  .btn-gen{width:100%;padding:15px;border:none;border-radius:10px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    color:#fff;font-family:var(--sans);font-size:15px;font-weight:700;letter-spacing:1px;
+    cursor:pointer;transition:opacity .2s;margin-bottom:28px;}
+  .btn-gen:hover{opacity:.88;}
+  .btn-gen:disabled{opacity:.3;cursor:not-allowed;}
+  .stats-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;}
+  @media(max-width:650px){.stats-wrap{grid-template-columns:1fr;}}
+  .stats-block{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;}
+  .stats-title{font-family:var(--mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;}
+  .stats-title span{color:var(--accent);}
+  .stat-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);}
+  .stat-row:last-child{border-bottom:none;}
+  .stat-lbl{font-size:12px;}
+  .stat-val{font-family:var(--mono);font-size:20px;font-weight:600;}
+  .c-ok{color:var(--ok);} .c-falt{color:var(--falt);} .c-zero{color:var(--zero);}
+  .view-toggle{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;}
+  .toggle-btn{padding:7px 18px;border-radius:20px;border:1px solid var(--border);
+    background:var(--surface);color:var(--muted);font-size:12px;font-family:var(--mono);cursor:pointer;transition:all .15s;}
+  .toggle-btn:hover{border-color:var(--accent);color:var(--text);}
+  .toggle-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .filter-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;}
+  .filter-btn{padding:5px 13px;border-radius:20px;border:1px solid var(--border);
+    background:var(--surface);color:var(--muted);font-size:11px;font-family:var(--mono);cursor:pointer;transition:all .15s;}
+  .filter-btn:hover{border-color:var(--accent);color:var(--text);}
+  .filter-btn.active{color:#fff;border-color:var(--accent);background:var(--accent);}
+  .filter-btn.f-ok.active{background:var(--ok);border-color:var(--ok);}
+  .filter-btn.f-falt.active{background:var(--falt);border-color:var(--falt);}
+  .filter-btn.f-zero.active{background:var(--zero);border-color:var(--zero);color:#000;}
+  .search-box{margin-left:auto;padding:5px 13px;background:var(--surface);border:1px solid var(--border);
+    border-radius:20px;color:var(--text);font-family:var(--mono);font-size:11px;outline:none;width:200px;transition:border-color .2s;}
+  .search-box:focus{border-color:var(--accent);}
+  .search-box::placeholder{color:var(--muted);}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;}
+  .row-count{font-size:11px;color:var(--muted);font-family:var(--mono);}
+  .btn-export{padding:7px 16px;background:var(--surface2);border:1px solid var(--border);
+    border-radius:8px;color:var(--text);font-size:11px;font-family:var(--mono);cursor:pointer;transition:border-color .2s,color .2s;}
+  .btn-export:hover{border-color:var(--accent);color:var(--accent);}
+  .table-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--border);max-height:55vh;overflow-y:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  thead th{background:var(--surface2);padding:10px 9px;text-align:left;font-family:var(--mono);
+    font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);white-space:nowrap;
+    border-bottom:1px solid var(--border);cursor:pointer;user-select:none;position:sticky;top:0;z-index:2;}
+  thead th:hover{color:var(--text);}
+  thead th .si{margin-left:3px;opacity:.4;}
+  thead th.sorted .si{opacity:1;color:var(--accent);}
+  tbody tr{border-bottom:1px solid #1a1f30;transition:background .1s;}
+  tbody tr:hover{background:rgba(79,142,247,.06);}
+  td{padding:8px 9px;white-space:nowrap;}
+  td.wrap{white-space:normal;max-width:260px;line-height:1.4;}
+  td.mono{font-family:var(--mono);}
+  td.num{font-family:var(--mono);text-align:right;}
+  td.center{text-align:center;}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-family:var(--mono);font-size:10px;font-weight:600;white-space:nowrap;}
+  .b-ok  {background:var(--ok-bg);  color:var(--ok);  border:1px solid var(--ok);}
+  .b-falt{background:var(--falt-bg);color:var(--falt);border:1px solid var(--falt);}
+  .b-zero{background:var(--zero-bg);color:var(--zero);border:1px solid var(--zero);}
+  .dpos{color:var(--ok);font-weight:600;} .dneg{color:var(--falt);font-weight:600;} .dzero{color:var(--zero);font-weight:600;}
+  #placeholder{text-align:center;padding:70px 20px;color:var(--muted);font-family:var(--mono);
+    font-size:13px;border:1px dashed var(--border);border-radius:12px;}
+  #placeholder .big{font-size:44px;margin-bottom:14px;opacity:.25;}
+  #results{display:none;}
+  .msg{border-radius:8px;padding:11px 15px;font-family:var(--mono);font-size:12px;margin-bottom:16px;display:none;white-space:pre-wrap;}
+  .msg.err{background:#2a0a0a;border:1px solid #f87171;color:#f87171;}
+  .msg.ok{background:#0d2818;border:1px solid var(--ok);color:var(--ok);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">// Depósito 407</div>
+  <h1>Cobertura de<br>Reservas vs WMS</h1>
+  <p class="subtitle">Cruzá reservas contra stock WMS total y solo área Picking</p>
+
+  <div class="upload-grid">
+    <div class="drop-zone" id="dz-res">
+      <input type="file" accept=".xlsx,.xls" id="inp-res">
+      <div class="dz-icon">📋</div>
+      <div class="dz-label">Listado de Reservas</div>
+      <div class="dz-sub">Cantidad = unidades · UxB = unids por bulto</div>
+      <div class="dz-file" id="lbl-res">—</div>
+    </div>
+    <div class="drop-zone" id="dz-wms">
+      <input type="file" accept=".xlsx,.xls" id="inp-wms">
+      <div class="dz-icon">🏭</div>
+      <div class="dz-label">Reporte Ubicación WMS</div>
+      <div class="dz-sub">cols: Artículo · Unids · Area</div>
+      <div class="dz-file" id="lbl-wms">—</div>
+    </div>
+  </div>
+
+  <div class="msg err" id="msg-err"></div>
+  <div class="msg ok"  id="msg-ok"></div>
+  <button class="btn-gen" id="btn-gen" disabled>⚡ Calcular Cobertura</button>
+
+  <div id="placeholder">
+    <div class="big">📦</div>
+    Cargá los dos archivos para ver la cobertura de stock
+  </div>
+
+  <div id="results">
+    <div class="stats-wrap" id="stats-wrap"></div>
+    <div class="view-toggle">
+      <span style="font-size:12px;color:var(--muted);font-family:var(--mono)">VER:</span>
+      <button class="toggle-btn active" data-view="total">📦 Stock Total WMS</button>
+      <button class="toggle-btn" data-view="picking">🎯 Solo Picking</button>
+    </div>
+    <div class="filter-bar" id="filter-bar"></div>
+    <div class="toolbar">
+      <span class="row-count" id="row-count"></span>
+      <button class="btn-export" id="btn-export">⬇ Exportar Excel</button>
+    </div>
+    <div class="table-wrap">
+      <table id="tbl">
+        <thead><tr id="thead-row"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+var resWb = null, wmsWb = null;
+var allRows = [];
+var filteredRows = [];
+var activeView = 'total';
+var activeFilter = 'TODOS';
+var searchText = '';
+var sortCol = null;
+var sortDir = 1;
+
+// ── FILE LOADING ──
+function setupDrop(dzId, inpId, lblId, key) {
+  var dz  = document.getElementById(dzId);
+  var inp = document.getElementById(inpId);
+  var lbl = document.getElementById(lblId);
+  inp.addEventListener('change', function(e) {
+    if (e.target.files[0]) loadFile(e.target.files[0], key, dz, lbl);
+  });
+  dz.addEventListener('dragover',  function(e) { e.preventDefault(); dz.classList.add('drag'); });
+  dz.addEventListener('dragleave', function()  { dz.classList.remove('drag'); });
+  dz.addEventListener('drop', function(e) {
+    e.preventDefault(); dz.classList.remove('drag');
+    if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0], key, dz, lbl);
+  });
+}
+function loadFile(file, key, dz, lbl) {
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var wb = XLSX.read(e.target.result, { type: 'array' });
+    if (key === 'res') resWb = wb; else wmsWb = wb;
+    dz.classList.add('loaded');
+    lbl.textContent = '✓ ' + file.name;
+    if (resWb && wmsWb) document.getElementById('btn-gen').disabled = false;
+  };
+  reader.readAsArrayBuffer(file);
+}
+setupDrop('dz-res','inp-res','lbl-res','res');
+setupDrop('dz-wms','inp-wms','lbl-wms','wms');
+
+// ── HELPERS ──
+function showErr(msg) {
+  var el = document.getElementById('msg-err');
+  el.textContent = '⚠ ' + msg; el.style.display = 'block';
+  document.getElementById('msg-ok').style.display = 'none';
+}
+function showOk(msg) {
+  var el = document.getElementById('msg-ok');
+  el.textContent = '✓ ' + msg; el.style.display = 'block';
+  document.getElementById('msg-err').style.display = 'none';
+}
+
+// Strip all whitespace + lowercase
+function ns(s) { return String(s == null ? '' : s).replace(/\s+/g,'').toLowerCase(); }
+
+// Sheet → array of arrays
+function sheetAoa(wb) {
+  var ws = wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws, { header:1, defval:null, raw:true });
+}
+
+// Find header row: first row containing ALL required markers (whitespace-stripped, lowercase)
+function findHdrRow(aoa, required) {
+  for (var i = 0; i < Math.min(aoa.length, 25); i++) {
+    var normed = aoa[i].map(function(c){ return ns(c); });
+    var ok = true;
+    for (var j = 0; j < required.length; j++) {
+      if (normed.indexOf(ns(required[j])) < 0) { ok = false; break; }
+    }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+// Find column index (strips all whitespace before comparing)
+function ci(hdr, names) {
+  for (var i = 0; i < hdr.length; i++) {
+    var h = ns(hdr[i]);
+    for (var j = 0; j < names.length; j++) {
+      if (h === ns(names[j])) return i;
+    }
+  }
+  return -1;
+}
+
+// Normalize code → integer string ("132002.0" / 132002.0 / "132002" → "132002")
+function normCod(v) {
+  if (v === null || v === undefined || v === '') return null;
+  var f = parseFloat(String(v).trim());
+  if (isNaN(f)) return null;
+  return String(Math.round(f));
+}
+
+// ── PROCESS ──
+document.getElementById('btn-gen').addEventListener('click', function() {
+  document.getElementById('msg-err').style.display = 'none';
+  document.getElementById('msg-ok').style.display  = 'none';
+  try { processData(); } catch(e) { showErr(e.message); console.error(e); }
+});
+
+function processData() {
+  // ── RESERVAS ──
+  var resAoa = sheetAoa(resWb);
+  var resHi  = findHdrRow(resAoa, ['código','cantidad','uxb']);
+  if (resHi < 0) resHi = findHdrRow(resAoa, ['código','cantidad']);
+  if (resHi < 0) throw new Error('No se encontró encabezado en Reservas (necesita columnas Código, Cantidad, UxB).');
+
+  var resHdr = resAoa[resHi];
+  var RC = {
+    cod:  ci(resHdr, ['Código','Codigo']),
+    art:  ci(resHdr, ['Artículo','Articulo']),
+    uxb:  ci(resHdr, ['UxB','uxb']),
+    cant: ci(resHdr, ['Cantidad']),
+    ped:  ci(resHdr, ['Pedido']),
+    cli:  ci(resHdr, ['Cliente']),
+  };
+  if (RC.cod  < 0) throw new Error('Columna Código no encontrada en Reservas.');
+  if (RC.cant < 0) throw new Error('Columna Cantidad no encontrada en Reservas.');
+  if (RC.uxb  < 0) throw new Error('Columna UxB no encontrada en Reservas.');
+
+  // Cantidad = UNIDADES TOTALES, Bultos = Cantidad / UxB
+  var resMap = {};
+  for (var r = resHi + 1; r < resAoa.length; r++) {
+    var row  = resAoa[r];
+    var cod  = normCod(row[RC.cod]);
+    if (!cod) continue;
+    var uxb  = parseFloat(row[RC.uxb])  || 1;
+    var cant = parseFloat(row[RC.cant]) || 0;  // cant = UNIDADES
+    var ped  = row[RC.ped] != null ? String(row[RC.ped]).trim() : '';
+    var cli  = row[RC.cli] != null ? String(row[RC.cli]).trim() : '';
+    var art  = row[RC.art] != null ? String(row[RC.art]).trim() : '';
+    if (!resMap[cod]) resMap[cod] = { art:art, uxb:uxb, bultos:0, unids:0, peds:{}, clis:{} };
+    resMap[cod].unids  += cant;          // acumula unidades
+    resMap[cod].bultos += cant / uxb;    // acumula bultos = unidades / UxB
+    if (ped) resMap[cod].peds[ped] = 1;
+    if (cli) resMap[cod].clis[cli] = 1;
+  }
+
+  // ── WMS ──
+  var wmsAoa = sheetAoa(wmsWb);
+  // Require BOTH 'artículo' AND 'unids' in same row
+  var wmsHi = findHdrRow(wmsAoa, ['artículo','unids']);
+  if (wmsHi < 0) wmsHi = findHdrRow(wmsAoa, ['articulo','unids']);
+  if (wmsHi < 0) throw new Error('No se encontró encabezado en WMS con columnas Artículo y Unids.');
+
+  var wmsHdr = wmsAoa[wmsHi];
+  var WC = {
+    art:   ci(wmsHdr, ['Artículo','Articulo']),
+    unids: ci(wmsHdr, ['Unids']),
+    area:  ci(wmsHdr, ['Area','Área']),
+  };
+  if (WC.art   < 0) throw new Error('Columna Artículo no encontrada en WMS (fila ' + wmsHi + ').');
+  if (WC.unids < 0) throw new Error('Columna Unids no encontrada en WMS (fila ' + wmsHi + ').');
+
+  var wmsTotal = {};
+  var wmsPick  = {};
+  for (var i = wmsHi + 1; i < wmsAoa.length; i++) {
+    var row   = wmsAoa[i];
+    var cod   = normCod(row[WC.art]);
+    if (!cod) continue;
+    var unids = parseFloat(row[WC.unids]) || 0;
+    var area  = WC.area >= 0 ? String(row[WC.area] == null ? '' : row[WC.area]).trim().toUpperCase() : '';
+    wmsTotal[cod] = (wmsTotal[cod] || 0) + unids;
+    if (area.indexOf('PICK') >= 0) wmsPick[cod] = (wmsPick[cod] || 0) + unids;
+  }
+
+  // ── MERGE ──
+  function estado(stock, unids) {
+    if (stock === 0) return 'SIN STOCK';
+    return stock >= unids ? 'ALCANZA' : 'FALTA';
+  }
+
+  allRows = [];
+  var cods = Object.keys(resMap);
+  for (var k = 0; k < cods.length; k++) {
+    var cod = cods[k];
+    var rm  = resMap[cod];
+    var sT  = wmsTotal[cod] || 0;
+    var sP  = wmsPick[cod]  || 0;
+    var dT  = sT - rm.unids;
+    var dP  = sP - rm.unids;
+    allRows.push({
+      codigo:      cod,
+      articulo:    rm.art,
+      uxb:         rm.uxb,
+      bultos:      Math.round(rm.bultos * 100) / 100,
+      unids:       rm.unids,
+      stock_total: sT,
+      stock_pick:  sP,
+      diff_total:  dT,
+      diff_pick:   dP,
+      falt_total:  dT < 0 ? Math.abs(dT) : 0,
+      falt_pick:   dP < 0 ? Math.abs(dP) : 0,
+      est_total:   estado(sT, rm.unids),
+      est_pick:    estado(sP, rm.unids),
+      pedidos:     Object.keys(rm.peds).sort().join(' | '),
+      clientes:    Object.keys(rm.clis).sort().join(' | '),
+    });
+  }
+
+  var ORD = { FALTA:0, 'SIN STOCK':1, ALCANZA:2 };
+  allRows.sort(function(a,b){ return (ORD[a.est_total]||0)-(ORD[b.est_total]||0); });
+
+  var cT = getCounts('total');
+  var cP = getCounts('picking');
+  showOk('Procesados ' + allRows.length + ' artículos — Total: ' +
+    (cT.ALCANZA||0) + ' OK · ' + (cT.FALTA||0) + ' faltan · ' + (cT['SIN STOCK']||0) + ' sin stock' +
+    ' | Picking: ' + (cP.ALCANZA||0) + ' OK · ' + (cP.FALTA||0) + ' faltan · ' + (cP['SIN STOCK']||0) + ' sin stock');
+
+  renderStats(); buildHeaders(); renderFilters(); applyFilter();
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('results').style.display = 'block';
+}
+
+// ── VIEW TOGGLE ──
+document.querySelector('.view-toggle').addEventListener('click', function(e) {
+  var btn = e.target.closest('.toggle-btn');
+  if (!btn) return;
+  activeView = btn.dataset.view;
+  document.querySelectorAll('.toggle-btn').forEach(function(b){ b.classList.toggle('active', b===btn); });
+  activeFilter = 'TODOS';
+  renderStats(); buildHeaders(); renderFilters(); applyFilter();
+});
+
+// ── STATS ──
+function getCounts(view) {
+  var c = { ALCANZA:0, FALTA:0, 'SIN STOCK':0 };
+  var k = view === 'total' ? 'est_total' : 'est_pick';
+  for (var i = 0; i < allRows.length; i++) c[allRows[i][k]] = (c[allRows[i][k]]||0) + 1;
+  return c;
+}
+function renderStats() {
+  var cT = getCounts('total'), cP = getCounts('picking');
+  document.getElementById('stats-wrap').innerHTML =
+    '<div class="stats-block">' +
+      '<div class="stats-title">📦 <span>STOCK TOTAL WMS</span></div>' +
+      '<div class="stat-row"><span class="stat-lbl">Total artículos</span><span class="stat-val">'+(allRows.length)+'</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">✅ Alcanza</span><span class="stat-val c-ok">'+(cT.ALCANZA||0)+'</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">⚠️ Falta</span><span class="stat-val c-falt">'+(cT.FALTA||0)+'</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">❌ Sin stock</span><span class="stat-val c-zero">'+(cT['SIN STOCK']||0)+'</span></div>'+
+    '</div>'+
+    '<div class="stats-block">'+
+      '<div class="stats-title">🎯 <span>SOLO ÁREA PICKING</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">Total artículos</span><span class="stat-val">'+(allRows.length)+'</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">✅ Alcanza</span><span class="stat-val c-ok">'+(cP.ALCANZA||0)+'</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">⚠️ Falta</span><span class="stat-val c-falt">'+(cP.FALTA||0)+'</span></div>'+
+      '<div class="stat-row"><span class="stat-lbl">❌ Sin stock</span><span class="stat-val c-zero">'+(cP['SIN STOCK']||0)+'</span></div>'+
+    '</div>';
+}
+
+// ── HEADERS ──
+var COL_KEYS   = { total:  ['codigo','articulo','uxb','bultos','unids','stock_total','diff_total','falt_total','est_total','pedidos','clientes'],
+                   picking:['codigo','articulo','uxb','bultos','unids','stock_pick', 'diff_pick', 'falt_pick', 'est_pick', 'pedidos','clientes'] };
+var COL_LABELS = { codigo:'Código', articulo:'Artículo', uxb:'UxB', bultos:'Bultos Res.', unids:'Unids Res.',
+                   stock_total:'Stock Total WMS', stock_pick:'Stock Picking',
+                   diff_total:'Diferencia', diff_pick:'Diferencia',
+                   falt_total:'Faltante',   falt_pick:'Faltante',
+                   est_total:'Estado',      est_pick:'Estado',
+                   pedidos:'Pedidos', clientes:'Clientes' };
+function buildHeaders() {
+  var cols = COL_KEYS[activeView];
+  window._cols = cols;
+  document.getElementById('thead-row').innerHTML = cols.map(function(k){
+    return '<th data-col="'+k+'">'+(COL_LABELS[k]||k)+' <span class="si">↕</span></th>';
+  }).join('');
+}
+
+// ── FILTERS ──
+function renderFilters() {
+  var c = getCounts(activeView);
+  var fs = [
+    { key:'TODOS',     label:'Todos ('+allRows.length+')',       cls:'' },
+    { key:'ALCANZA',   label:'Alcanza ('+(c.ALCANZA||0)+')',     cls:'f-ok' },
+    { key:'FALTA',     label:'Falta ('+(c.FALTA||0)+')',         cls:'f-falt' },
+    { key:'SIN STOCK', label:'Sin Stock ('+(c['SIN STOCK']||0)+')', cls:'f-zero' },
+  ];
+  var bar = document.getElementById('filter-bar');
+  bar.innerHTML = fs.map(function(f){
+    return '<button class="filter-btn '+f.cls+(f.key===activeFilter?' active':'')+'" data-key="'+f.key+'">'+f.label+'</button>';
+  }).join('') + '<input type="text" class="search-box" id="search-box" placeholder="🔍 Buscar..." value="'+searchText+'">';
+  bar.querySelectorAll('.filter-btn').forEach(function(b){
+    b.addEventListener('click', function(){ activeFilter=b.dataset.key; renderFilters(); applyFilter(); });
+  });
+  document.getElementById('search-box').addEventListener('input', function(e){
+    searchText = e.target.value.toLowerCase(); applyFilter();
+  });
+}
+
+// ── TABLE ──
+function applyFilter() {
+  var ek = activeView==='total' ? 'est_total' : 'est_pick';
+  filteredRows = allRows.filter(function(r){
+    var mf = activeFilter==='TODOS' || r[ek]===activeFilter;
+    var ms = !searchText || r.codigo.indexOf(searchText)>=0 || r.articulo.toLowerCase().indexOf(searchText)>=0;
+    return mf && ms;
+  });
+  if (sortCol) {
+    filteredRows.sort(function(a,b){
+      var av=a[sortCol], bv=b[sortCol];
+      if (typeof av==='number') return (av-bv)*sortDir;
+      return String(av).localeCompare(String(bv))*sortDir;
+    });
+  }
+  renderTable();
+}
+
+var BM = { ALCANZA:'b-ok', FALTA:'b-falt', 'SIN STOCK':'b-zero' };
+function renderTable() {
+  document.getElementById('row-count').textContent = filteredRows.length + ' artículos';
+  var isT = activeView==='total';
+  var SK=isT?'stock_total':'stock_pick', DK=isT?'diff_total':'diff_pick';
+  var FK=isT?'falt_total':'falt_pick',   EK=isT?'est_total':'est_pick';
+  var html = '';
+  for (var i=0; i<filteredRows.length; i++) {
+    var r   = filteredRows[i];
+    var est = r[EK], diff=r[DK], falt=r[FK], stk=r[SK];
+    var dc  = diff>0?'dpos':diff<0?'dneg':'dzero';
+    var ds  = (diff>0?'+':'')+diff.toLocaleString('es');
+    html += '<tr>'+
+      '<td class="mono">'+r.codigo+'</td>'+
+      '<td class="wrap">'+r.articulo+'</td>'+
+      '<td class="mono center">'+r.uxb+'</td>'+
+      '<td class="num">'+r.bultos.toLocaleString('es')+'</td>'+
+      '<td class="num">'+r.unids.toLocaleString('es')+'</td>'+
+      '<td class="num">'+stk.toLocaleString('es')+'</td>'+
+      '<td class="num '+dc+'">'+ds+'</td>'+
+      '<td class="num '+(falt>0?'c-falt':'')+'">'+( falt>0?falt.toLocaleString('es'):'-')+'</td>'+
+      '<td class="center"><span class="badge '+(BM[est]||'')+'">'+ est+'</span></td>'+
+      '<td class="mono" style="font-size:11px;color:#94a3b8;white-space:normal">'+r.pedidos+'</td>'+
+      '<td style="font-size:11px;color:#94a3b8;white-space:normal">'+r.clientes+'</td>'+
+    '</tr>';
+  }
+  document.getElementById('tbody').innerHTML = html;
+}
+
+// ── SORT ──
+document.getElementById('tbl').querySelector('thead').addEventListener('click', function(e){
+  var th=e.target.closest('th'); if(!th) return;
+  var col=th.dataset.col; if(!col) return;
+  if (sortCol===col) sortDir*=-1; else { sortCol=col; sortDir=1; }
+  document.querySelectorAll('thead th').forEach(function(t){ t.classList.remove('sorted'); t.querySelector('.si').textContent='↕'; });
+  th.classList.add('sorted'); th.querySelector('.si').textContent = sortDir===1?'↑':'↓';
+  applyFilter();
+});
+
+// ── EXPORT ──
+document.getElementById('btn-export').addEventListener('click', function(){
+  if (!allRows || allRows.length===0) { showErr('No hay datos. Calculá primero.'); return; }
+
+  var wb = XLSX.utils.book_new();
+  var H = ['Código','Artículo','UxB','Bultos Res.','Unids Res.',
+           'Stock Total WMS','Dif. Total','Faltante Total','Estado Total',
+           'Stock Picking','Dif. Picking','Faltante Picking','Estado Picking',
+           'Pedidos','Clientes'];
+
+  function toRow(r) {
+    return [ r.codigo, r.articulo, r.uxb, r.bultos, r.unids,
+             r.stock_total, r.diff_total, r.falt_total, r.est_total,
+             r.stock_pick,  r.diff_pick,  r.falt_pick,  r.est_pick,
+             r.pedidos, r.clientes ];
+  }
+  var CW = [9,50,5,9,9,14,11,11,12,12,11,12,12,24,22].map(function(w){ return {wch:w}; });
+
+  // Cobertura Completa
+  var d1 = [H];
+  for (var i=0;i<allRows.length;i++) d1.push(toRow(allRows[i]));
+  var ws1 = XLSX.utils.aoa_to_sheet(d1); ws1['!cols']=CW;
+  XLSX.utils.book_append_sheet(wb, ws1, 'Cobertura Completa');
+
+  // Problemas Stock Total
+  var probT=[]; for (var i=0;i<allRows.length;i++) if(allRows[i].est_total!=='ALCANZA') probT.push(allRows[i]);
+  var d2=[H]; for(var i=0;i<probT.length;i++) d2.push(toRow(probT[i]));
+  var ws2=XLSX.utils.aoa_to_sheet(d2); ws2['!cols']=CW;
+  XLSX.utils.book_append_sheet(wb, ws2, 'Problemas Stock Total');
+
+  // Problemas Picking
+  var probP=[]; for (var i=0;i<allRows.length;i++) if(allRows[i].est_pick!=='ALCANZA') probP.push(allRows[i]);
+  var d3=[H]; for(var i=0;i<probP.length;i++) d3.push(toRow(probP[i]));
+  var ws3=XLSX.utils.aoa_to_sheet(d3); ws3['!cols']=CW;
+  XLSX.utils.book_append_sheet(wb, ws3, 'Problemas Picking');
+
+  // Resumen
+  var cT=getCounts('total'), cP=getCounts('picking');
+  var ws4=XLSX.utils.aoa_to_sheet([
+    ['COBERTURA DE RESERVAS vs STOCK WMS',''],['',''],
+    ['STOCK TOTAL WMS',''],
+    ['Artículos analizados', allRows.length],
+    ['Alcanza',    cT.ALCANZA||0],
+    ['Falta stock',cT.FALTA||0],
+    ['Sin stock',  cT['SIN STOCK']||0],
+    ['',''],
+    ['SOLO ÁREA PICKING',''],
+    ['Artículos analizados', allRows.length],
+    ['Alcanza',       cP.ALCANZA||0],
+    ['Falta stock',   cP.FALTA||0],
+    ['Sin stock',     cP['SIN STOCK']||0],
+  ]);
+  ws4['!cols']=[{wch:35},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws4, 'Resumen');
+
+  XLSX.writeFile(wb, 'Cobertura_Reservas_' + new Date().toISOString().slice(0,10) + '.xlsx');
+});
+</script>
+</body>
+</html>
